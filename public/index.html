@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>互会管理系统</title>
+<style>
+:root { --c:#1a5276; --bg:#f5f7fa; }
+* { box-sizing:border-box; font-family:"Microsoft YaHei",sans-serif; }
+body { margin:0; background:var(--bg); color:#222; }
+header { background:var(--c); color:#fff; padding:12px 24px; display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+header h1 { font-size:18px; margin:0; }
+header .role { display:flex; align-items:center; gap:8px; margin-left:auto; }
+header select { padding:4px 8px; border-radius:4px; }
+nav { background:#fff; border-bottom:1px solid #ddd; padding:0 24px; display:flex; flex-wrap:wrap; }
+nav button { background:none; border:none; border-bottom:3px solid transparent; padding:12px 18px; cursor:pointer; font-size:14px; }
+nav button.on { color:var(--c); font-weight:bold; border-bottom-color:var(--c); }
+main { padding:20px 24px; max-width:1200px; margin:0 auto; }
+h2 { font-size:16px; color:var(--c); border-left:4px solid var(--c); padding-left:10px; }
+table { width:100%; border-collapse:collapse; background:#fff; margin:10px 0; font-size:13px; }
+th,td { border:1px solid #d5dbe1; padding:6px 8px; text-align:center; }
+th { background:#eaf2f8; color:var(--c); }
+tr:nth-child(even) { background:#fafcfd; }
+form.inline { display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; background:#fff; padding:12px; border:1px solid #e0e0e0; border-radius:6px; margin:10px 0; }
+label { font-size:12px; color:#555; display:block; margin-bottom:3px; }
+input,select { padding:6px 8px; border:1px solid #ccd; border-radius:4px; }
+button.btn { background:var(--c); color:#fff; border:none; padding:8px 16px; border-radius:4px; cursor:pointer; font-size:13px; }
+button.btn.gray { background:#7f8c8d; } button.btn.red { background:#c0392b; }
+button.btn:disabled { background:#bdc3c7; cursor:not-allowed; }
+.msg { padding:10px 14px; border-radius:6px; margin:10px 0; font-size:13px; }
+.msg.err { background:#fdedec; color:#c0392b; border:1px solid #f5b7b1; }
+.msg.ok { background:#eafaf1; color:#1e8449; border:1px solid #a9dfbf; }
+.card { background:#fff; border:1px solid #e0e0e0; border-radius:6px; padding:12px; margin:8px 0; }
+.tag { padding:1px 8px; border-radius:10px; font-size:12px; }
+.tag.ok { background:#eafaf1; color:#1e8449; } .tag.wait { background:#fef5e7; color:#b9770e; }
+.tag.done { background:#eaf2f8; color:#1a5276; } .tag.bad { background:#fdedec; color:#c0392b; }
+.stat { display:inline-block; background:#fff; border:1px solid #e0e0e0; border-radius:6px; padding:10px 18px; margin:4px 6px 4px 0; }
+.stat b { color:var(--c); font-size:20px; display:block; }
+.stat span { font-size:12px; color:#666; }
+</style>
+</head>
+<body>
+<header>
+  <h1>互会会管理系统</h1>
+  <span style="font-size:12px;opacity:.8">需求依据：《互会会系统需求说明书 V0.6》</span>
+  <div class="role">
+    <label style="color:#fff">当前身份</label>
+    <select id="roleSel">
+      <option value="H">总公司管理员（审批方）</option>
+    </select>
+    <select id="companySel"></select>
+  </div>
+</header>
+<nav id="nav"></nav>
+<main id="main"></main>
+
+<script>
+let companies = [], role = 'H', curCompany = '';
+const NAV = [['members','会员管理'],['subsidy','疾病补助'],['death','死亡补助'],['ret','会费返还'],['ledger','资金台账'],['table7','表7 报表'],['params','参数配置']];
+let curTab = 'members';
+const qs = s => document.querySelector(s);
+async function api(path, body) {
+  const opt = body ? { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) } : {};
+  const r = await fetch(path, opt);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+function msg(html, cls) { const m = document.createElement('div'); m.className = 'msg ' + (cls||'ok'); m.innerHTML = html; qs('#main').prepend(m); setTimeout(()=>m.remove(), 6000); }
+function fail(e) { msg('❌ ' + e.message, 'err'); }
+function tag(s) { const map = { '正常':'ok','待审批':'wait','已批准':'done','已发放':'done','已到账':'done','已驳回':'bad','退休终止':'wait','死亡终止':'bad','离职退会':'bad','调出':'wait' };
+  return `<span class="tag ${map[s]||''}">${s}</span>`; }
+function refreshCompanies() {
+  qs('#companySel').innerHTML = companies.map(c => `<option value="${c.id}">${c.name}（${c.member_cnt}人）</option>`).join('');
+  curCompany = companies.length ? String(companies[0].id) : '';
+}
+async function loadCompanies() { companies = await api('/api/companies'); refreshCompanies(); }
+
+// ============ 各页面 ============
+async function page_members() {
+  const list = await api('/api/members' + (curCompany ? `?company_id=${curCompany}` : ''));
+  qs('#main').innerHTML = `<h2>会员管理（FR-001/002）</h2>
+  <form class="inline" id="fAdd">
+    <div><label>姓名*</label><input name="name" required></div>
+    <div><label>性别</label><select name="gender"><option>男</option><option>女</option></select></div>
+    <div><label>出生日期</label><input type="date" name="birth_date"></div>
+    <div><label>部门</label><input name="dept"></div>
+    <div><label>工号</label><input name="employee_no"></div>
+    <button class="btn" type="submit">入会（生成会籍+当年缴费）</button>
+  </form>
+  <table id="t"><tr><th>会员编号</th><th>姓名</th><th>性别</th><th>年龄</th><th>部门</th><th>公司</th><th>入会时间</th><th>状态</th><th>操作</th></tr>
+  ${list.map(m => `<tr><td>${m.member_no}</td><td>${m.name}</td><td>${m.gender}</td>
+    <td>${m.birth_date ? Math.floor((Date.now()-new Date(m.birth_date))/31557600000) : ''}</td><td>${m.dept}</td><td>${m.company_name}</td>
+    <td>${m.join_date}</td><td>${tag(m.status)}</td>
+    <td>${m.status==='正常' ? `<button class="btn gray" onclick="mStatus(${m.id},'离职')">离职</button> <button class="btn gray" onclick="mStatus(${m.id},'调动')">调动</button>` : ''}</tr>`).join('')}
+  </table>`;
+  qs('#fAdd').onsubmit = async e => { e.preventDefault();
+    const fd = new FormData(e.target), o = {};
+    for (const [k, v] of fd.entries()) o[k] = v;
+    o.company_id = curCompany;
+    try { const r = await api('/api/members', o); msg(`✅ 入会成功：${r.member_no}，已入当年缴费名单（工资代扣）`); page_members(); } catch (err) { fail(err); } };
+}
+async function mStatus(id, action) {
+  if (action === '调动') {
+    const to = prompt('调入公司 ID：' + companies.map(c => `${c.id}=${c.name}`).join('、'));
+    if (!to) return;
+    try { await api(`/api/members/${id}/status`, { action, to_company: to }); msg('✅ 调动完成：会籍与待遇连续（不返钱）'); page_members(); } catch (e) { fail(e); }
+  } else {
+    try { await api(`/api/members/${id}/status`, { action }); msg('✅ 已离职退会（不返钱）'); page_members(); } catch (e) { fail(e); }
+  }
+}
+
+async function page_subsidy(kind) {
+  const isDeath = kind === 'death';
+  const list = await api(`/api/subsidy?company_id=${curCompany}${isDeath ? '&type=死亡' : ''}`);
+  const members = await api('/api/members?company_id=' + curCompany + '&status=正常');
+  qs('#main').innerHTML = `<h2>${isDeath ? '死亡补助（FR-009/010：亲属申请·公司管理员发起·总公司管理员审批）' : '疾病补助（FR-006/007：三类 · 5000元/次 · 当季度内 · 年度封顶）'}</h2>
+  <form class="inline" id="fSub">
+    ${isDeath ? '' : `<div><label>补助类型*</label><select name="subsidy_type"><option>重病</option><option>自费</option><option>器官移植</option></select></div>`}
+    <div><label>会员*</label><select name="member_id">${members.map(m => `<option value="${m.id}">${m.member_no} ${m.name}</option>`).join('')}</select></div>
+    <div><label>就诊医院</label><input name="hospital"></div>
+    <div><label>诊断</label><input name="diagnose"></div>
+    ${isDeath ? '' : `<div><label>费用发生日期*</label><input type="date" name="fee_date" required></div>
+    <div><label>自费金额</label><input type="number" name="fee_amount" value="0"></div>`}
+    ${isDeath ? `<div><label>领取人（亲属）*</label><input name="applicant_name" required></div>
+    <div><label>关系*</label><select name="applicant_relation"><option>配偶</option><option>子女</option><option>父母</option></select></div>` : ''}
+    <button class="btn" type="submit">${isDeath ? '提交死亡补助申请' : '提交申请（5000元）'}</button>
+  </form>
+  <table><tr><th>申请编号</th><th>类型</th><th>会员</th><th>公司</th><th>季度</th><th>申请金额</th><th>批准金额</th><th>领取人</th><th>状态</th><th>操作</th></tr>
+  ${list.map(s => `<tr><td>${s.apply_no}</td><td>${s.subsidy_type}</td><td>${s.member_no} ${s.member_name}</td><td>${s.company_name}</td>
+    <td>${s.year}Q${s.quarter}</td><td>${s.apply_amount}</td><td>${s.approve_amount ?? '—'}</td>
+    <td>${s.applicant_name ? s.applicant_name + '(' + s.applicant_relation + ')' : '—'}</td><td>${tag(s.status)}</td>
+    <td>${s.status==='待审批' && role==='H' ? `<input style="width:70px" id="ap${s.id}" type="number" value="${s.apply_amount}">
+      <button class="btn" onclick="approve(${s.id})">批准</button> <button class="btn red" onclick="rejectS(${s.id})">驳回</button>` : ''}
+    ${s.status==='已批准' ? `<button class="btn" onclick="payS(${s.id})">发放（记台账）</button>` : ''}</td></tr>`).join('')}
+  </table>`;
+  qs('#fSub').onsubmit = async e => { e.preventDefault();
+    const o = {}; new FormData(e.target).forEach((v, k) => o[k] = v);
+    if (isDeath) o.subsidy_type = '死亡'; else o.subsidy_type = o.subsidy_type || '重病';
+    try { const r = await api('/api/subsidy', o); msg(`✅ 申请成功：${r.apply_no}，金额 ${r.apply_amount} 元`); page_subsidy(kind); } catch (err) { fail(err); } };
+}
+async function approve(id) { try { await api(`/api/subsidy/${id}/approve`, { approve_amount: qs('#ap' + id).value }); msg('✅ 已批准（总公司管理员）'); page_subsidy(curTab === 'death' ? 'death' : 'subsidy'); } catch (e) { fail(e); } }
+async function rejectS(id) { try { await api(`/api/subsidy/${id}/approve`, { action: '驳回' }); msg('已驳回'); page_subsidy(curTab === 'death' ? 'death' : 'subsidy'); } catch (e) { fail(e); } }
+async function payS(id) { try { await api(`/api/subsidy/${id}/pay`, {}); msg('✅ 已发放：写入资金台账' + (curTab === 'death' ? '，会籍置死亡终止' : '')); page_subsidy(curTab === 'death' ? 'death' : 'subsidy'); } catch (e) { fail(e); } }
+
+async function page_ret() {
+  const list = await api('/api/return?company_id=' + curCompany);
+  const members = await api('/api/members?company_id=' + curCompany + '&status=正常');
+  qs('#main').innerHTML = `<h2>会费返还（FR-004：退休=取整年数×50 · 调动/离职不返 · 公司管理员发起）</h2>
+  <form class="inline" id="fRet">
+    <div><label>会员*</label><select name="member_id">${members.map(m => `<option value="${m.id}">${m.member_no} ${m.name}（${m.join_date}入会）</option>`).join('')}</select></div>
+    <div><label>退休时间*</label><input type="date" name="retire_date" required></div>
+    <button class="btn" type="submit">发起返还（自动测算）</button>
+  </form>
+  <table><tr><th>会员</th><th>入会时间</th><th>退休时间</th><th>取整年数</th><th>返还金额</th><th>公司</th><th>状态</th><th>操作</th></tr>
+  ${list.map(r => `<tr><td>${r.member_no} ${r.member_name}</td><td>${r.join_date}</td><td>${r.retire_date}</td>
+    <td>${r.full_years}</td><td>${r.amount}</td><td>${r.company_name}</td><td>${tag(r.status)}</td>
+    <td>${r.status==='待审批' && role==='H' ? `<button class="btn" onclick="payR(${r.id})">审批+到账</button>` : ''}</td></tr>`).join('')}
+  </table>`;
+  qs('#fRet').onsubmit = async e => { e.preventDefault();
+    const o = {}; new FormData(e.target).forEach((v, k) => o[k] = v);
+    try { const r = await api('/api/return', o); msg(`✅ 返还单已生成：${r.full_years} 个整年 × 50 元 = ${r.amount} 元，待总公司管理员审批`); page_ret(); } catch (err) { fail(err); } };
+}
+async function payR(id) { try { await api(`/api/return/${id}/pay`, {}); msg('✅ 已到账：台账记返还支出，会员状态置退休终止'); page_ret(); } catch (e) { fail(e); } }
+
+async function page_ledger() {
+  const { rows, balances } = await api('/api/ledger?company_id=' + curCompany);
+  qs('#main').innerHTML = `<h2>资金台账（FR-015：按公司分账 · 独立核算）</h2>
+  ${balances.map(b => `<div class="stat"><b>${b.balance.toFixed(0)} 元</b><span>${b.company} 余额（收入 ${b.income.toFixed(0)} / 支出 ${b.outcome.toFixed(0)}）</span></div>`).join('')}
+  <table><tr><th>时间</th><th>类型</th><th>金额</th><th>单据</th><th>摘要</th></tr>
+  ${rows.map(l => `<tr><td>${l.created_at}</td><td>${l.type}</td><td>${l.amount}</td><td>${l.ref_no || ''}</td><td>${l.remark || ''}</td></tr>`).join('')}
+  </table>`;
+}
+
+async function page_table7() {
+  const now = new Date(), y = now.getFullYear(), q = Math.floor(now.getMonth()/3)+1;
+  qs('#main').innerHTML = `<h2>表7 季度补助汇总表（17列 · 样表口径复刻）</h2>
+  <form class="inline" id="fT7">
+    <div><label>年度</label><select name="year">${[y, y-1].map(v => `<option>${v}</option>`).join('')}</select></div>
+    <div><label>季度</label><select name="quarter">${[1,2,3,4].map(v => `<option ${v===q?'selected':''}>${v}</option>`).join('')}</select></div>
+    <button class="btn" type="submit">生成</button>
+    <button class="btn gray" type="button" onclick="dlCsv()">导出 CSV（Excel）</button>
+  </form><div id="t7"></div>`;
+  qs('#fT7').onsubmit = e => { e.preventDefault();
+    const o = {}; new FormData(e.target).forEach((v, k) => o[k] = v); renderT7(o.year, o.quarter); };
+  renderT7(y, q);
+}
+let t7q = '';
+async function renderT7(year, quarter) {
+  t7q = `year=${year}&quarter=${quarter}&company_id=${curCompany}`;
+  const { rows } = await api('/api/table7?' + t7q);
+  const cols = Object.keys(rows[0] || { 工作单位:'', 年度:'', 季度:'', 会员编号:'', 姓名:'', 性别:'', 出生日期:'', 年龄:'', 入会时间:'', 申请重病补助金额:'', 申请自费补助金额:'', 申请器官移植补助金额:'', 申请补助合计金额:'', 理事会批准重病补助金额:'', 理事会批准自费补助金额:'', 理事会批准器官移植补助金额:'', 理事会批准补助合计:'' });
+  qs('#t7').innerHTML = `<table><tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr>
+    ${rows.map(r => `<tr>${cols.map(c => `<td>${r[c] ?? ''}</td>`).join('')}</tr>`).join('')}</table>
+    <p style="font-size:12px;color:#666">共 ${rows.length} 行（一行=一名会员当季三类申请/批准汇总；零金额行照常输出，与样表一致）</p>`;
+}
+function dlCsv() { location.href = '/api/table7.csv?' + t7q; }
+
+async function page_params() {
+  const list = await api('/api/params');
+  qs('#main').innerHTML = `<h2>参数配置（FR-014：调整留痕）</h2>
+  <form class="inline" id="fP">
+    ${list.map(p => `<div><label>${p.key}</label><input name="${p.key}" value="${p.value}" style="width:100px"></div>`).join('')}
+    <button class="btn" type="submit">保存（留痕）</button>
+  </form>
+  <table><tr><th>参数</th><th>当前值</th><th>最近修改</th><th>修改人</th></tr>
+  ${list.map(p => `<tr><td>${p.key}</td><td>${p.value}</td><td>${p.updated_at}</td><td>${p.updated_by}</td></tr>`).join('')}</table>`;
+  qs('#fP').onsubmit = async e => { e.preventDefault();
+    const o = { by: '总公司管理员' }; new FormData(e.target).forEach((v, k) => o[k] = v); o.key = null;
+    for (const p of list) { if (o[p.key] !== p.value) await api('/api/params', { key: p.key, value: o[p.key], by: o.by }); }
+    msg('✅ 参数已保存（台账留痕）'); page_params(); };
+}
+
+// ============ 导航 ============
+const PAGES = { members: page_members, subsidy: () => page_subsidy('subsidy'), death: () => page_subsidy('death'), ret: page_ret, ledger: page_ledger, table7: page_table7, params: page_params };
+function setTab(t) { curTab = t; document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); PAGES[t](); }
+function initNav() {
+  qs('#nav').innerHTML = NAV.map(([k, v]) => `<button data-t="${k}" onclick="setTab('${k}')">${v}</button>`).join('');
+  qs('#roleSel').onchange = e => { role = e.target.value; setTab(curTab); };
+  qs('#companySel').onchange = e => { curCompany = e.target.value; setTab(curTab); };
+}
+(async () => { initNav(); await loadCompanies(); setTab('members'); })();
+</script>
+</body>
+</html>
