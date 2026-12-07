@@ -1,0 +1,15 @@
+{
+  "name": "huzhu-app",
+  "version": "1.0.0",
+  "description": "互助互济会管理系统（依据需求说明书 V0.6）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "pg": "^8.13.0"
+  }
+}
