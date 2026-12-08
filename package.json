@@ -1,7 +1,7 @@
 {
-  "name": "huzhu-app",
+  "name": "demo-app",
   "version": "1.0.0",
-  "description": "互管理系统（依据需求说明书 V0.6）",
+  "description": "员工关爱补贴管理演示系统（Demo）",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
