@@ -2,9 +2,9 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
-// ============ 互济会管理系统（依据《互助互济会系统需求说明书 V0.6》）============
+// ============ 员工关爱补贴管理演示系统 ============
 // 部署形态（12-factor：同一份代码，配置进环境变量）：
-//   本地（无 DATABASE_URL）：Node 24 内置 node:sqlite，零依赖，文件 huzhu.db
+//   本地（无 DATABASE_URL）：Node 24 内置 node:sqlite，零依赖，文件 demo.db
 //   云端（有 DATABASE_URL）：PostgreSQL（pg 驱动），数据存云端数据库，服务重启不丢
 // 启动：node server.js  →  http://localhost:3000 或平台分配的域名（PORT 环境变量）
 const PORT = process.env.PORT || 3000;
@@ -15,7 +15,7 @@ const db = USE_PG ? makePgAdapter() : makeSqliteAdapter();
 
 function makeSqliteAdapter() {
   const { DatabaseSync } = require('node:sqlite');
-  const conn = new DatabaseSync(path.join(__dirname, 'huzhu.db'));
+  const conn = new DatabaseSync(path.join(__dirname, 'demo.db'));
   return {
     exec(sql) { conn.exec(sql); },
     prepare(sql) {
@@ -453,5 +453,5 @@ async function seed() {
   for (const k of Object.keys(PARAMS_DEFAULT)) {
     if (!(await db.prepare('SELECT key FROM params WHERE key=?').get(k))) await setParam(k, PARAMS_DEFAULT[k]);
   }
-  server.listen(PORT, () => console.log(`互济会系统已启动: http://localhost:${PORT}（数据库: ${USE_PG ? 'PostgreSQL(云端)' : 'SQLite(本地 huzhu.db)'}）`));
+  server.listen(PORT, () => console.log(`演示系统已启动: http://localhost:${PORT}（数据库: ${USE_PG ? 'PostgreSQL(云端)' : 'SQLite(本地 demo.db)'}）`));
 })();
